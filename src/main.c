@@ -33,9 +33,6 @@ static void print_name() {
 	printf("\n");
 }
 
-#define copy_cluster(dst, src)\
-	(((char *)&dst)[0] = src[27], ((char *)&dst)[1] = src[26])
-
 static int cmp_entry(const void *a, const void *b) {
 	return strncmp(((Entry *)a)->name, ((Entry *)b)->name, 8);
 }
@@ -51,11 +48,8 @@ static int list(void) {
 			if (!strncmp(&buf[8], "MID", 3) || buf[11] & 0x10) {
 				e = &entry[i++];
 				memcpy(e->name, buf, 8);
-				copy_cluster(e->cluster, buf);
-				((char *)&e->len)[0] = 0;
-				((char *)&e->len)[1] = buf[30];
-				((char *)&e->len)[2] = buf[29];
-				((char *)&e->len)[3] = buf[28];
+				e->cluster = *(u16 *)&buf[26];
+				e->len = *(u32 *)&buf[28];
 			}
 		if (!i) {
 			printf("Error: directory is empty.\n");
@@ -128,11 +122,6 @@ next:;
 }
 
 int main(void) {
-#if TEST
-	SndInit();
-	SndKeyOn(48, 69, 0x7f, 0xfc, 64, 0, 69);
-	SndTest();
-#else
 	char *buf;
 	VOLUME = 0;
 	printf(
@@ -153,7 +142,7 @@ int main(void) {
 		printf("Error: /MIDI not found.\n");
 		return 1;
 	}
-	copy_cluster(stack[0].cluster, buf);
+	stack[0].cluster = *(u16 *)&buf[26];
 	while (1) {
 		int endcount;
 		if (list()) break;
@@ -161,7 +150,7 @@ int main(void) {
 		MidiInit();
 		if (MidiHeader()) break;
 		endcount = 0;
-		u8 overcount = 0, overtimer = 0;
+		u8 undercount = 0, undertimer = 0, overcount = 0, overtimer = 0;
 		while (1) {
 			int c;
 			if (MidiUpdate() && !endcount) endcount = 1;
@@ -186,18 +175,30 @@ int main(void) {
 				autokey = KEY_RIGHT;
 				goto next;
 			}
+#if 1
 			if (overtimer && !--overtimer) {
 				printf("OVER %d\n", overcount);
 				overcount = 0;
 			}
 			if (SndUpdate() && MidiStarted()) {
 				overcount++;
-				overtimer = 100;
+				overtimer = 60;
 			}
+			if (undertimer) {
+				if (UNDER) undercount++;
+				if (!--undertimer) {
+					printf("UNDERFLOW %d\n", undercount);
+					undercount = 0;
+				}
+			}
+			else if (UNDER && MidiStarted()) {
+				undercount++;
+				undertimer = 60;
+			}
+#endif
 		}
 next:;
 		SndOffAll();
 	}
-#endif
 	return 0;
 }

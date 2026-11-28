@@ -30,15 +30,15 @@ typedef struct {
 	u8 mon, vs, ph; s8 det; // +0x04
 	u8 at1, at2, dt1, dt2;  // +0x08
 	u8 s, rt1, rt2, ht;     // +0x0c
-	u8 al, tl, dl, sl, rl;  // +0x10
+	u8 al, tl, dl, sl;      // +0x10
+	u8 rl, _1, _2, _3;      // +0x14
 } Param;
 
 typedef struct {
-	u8 flags, con, on;
+	u8 flags, con, on, sn;
 	u32 lfo;
-	u8 sn;
 	u8 sc[4];
-	Param param[1];
+	Param param[];
 } Tone;
 
 typedef struct {
@@ -63,71 +63,29 @@ static Channel sChannel[CH_N];
 static Channel *sFreeCh, *sFreeChTail, *sActiveCh;
 static u8 sChMax;
 
-static void setch(u16 a) {
-	ADR1 = a >> 8;
-}
-
-static void w8(u8 a, u8 d) {
-	ADR0 = a;
-	DATA0 = d;
-	WRITE = 1;
-}
-
-static void w16(u8 a, u16 d) {
-	ADR0 = a;
-	DATA0 = d;
-	DATA1 = d >> 8;
-	WRITE = 1;
-}
-
-static void w24(u8 a, u32 d) {
-	ADR0 = a;
-	DATA0 = d;
-	DATA1 = d >> 8;
-	DATA2 = d >> 16;
-	WRITE = 1;
-}
-
-static void w32(u8 a, u32 d) {
-	ADR0 = a;
-	DATA0 = d;
-	DATA1 = d >> 8;
-	DATA2 = d >> 16;
-	DATA3 = d >> 24;
-	WRITE = 1;
-}
-
 static void start(void) {
-	ADR0 = 0;
-	ADR1 = CADR;
-	DATA0 = 1;
-	WRITE = 1;
+	FM(CADR << 8) = 1;
 }
 
 static void stop(void) {
-	ADR0 = 0;
-	ADR1 = CADR;
-	DATA0 = 0;
-	WRITE = 1;
-	while (INPUT & 1)
+	FM(CADR << 8) = 0;
+	while (fm_busy())
 		;
 }
 
 static void ChannelOff(Channel *ch) {
 	u16 adr = ch->adr;
 	u8 i;
-	setch(adr);
 	for (i = 0; i < OP_N; i++, adr += 0x20)
-		w8(adr + PHASE, 2);
+		FM(adr + PHASE) = 2;
 }
 
 void SndOffAll(void) {
 	u8 i, j;
 	u16 adr = 0;
 	for (i = 0; i < CH_N; i++) {
-		setch(adr);
 		for (j = 0; j < OP_N; j++) {
-			w8(adr + PHASE, 2);
+			FM(adr + PHASE) = 2;
 			adr += 0x20;
 		}
 	}
@@ -137,10 +95,9 @@ void SndOffAll(void) {
 static void ChannelForce(Channel *ch) {
 	u16 adr = ch->adr;
 	u8 i;
-	setch(adr);
 	for (i = 0; i < OP_N; i++) {
-		w8(adr + PHASE, 1);
-		w8(adr + RE2, 0xff);
+		FM(adr + PHASE) = 1;
+		FM(adr + RE2) = 0xff;
 		adr += 0x20;
 	}
 }
@@ -151,7 +108,7 @@ static void ChannelVolume(Channel *ch) {
 #else
 	u16 chvol = 0x4040;
 #endif
-	w16(ch->adr + CHVOL, chvol);
+	FM(ch->adr + CHVOL) = chvol;
 }
 
 static u32 CalcDelta(Operator *op, u16 notebend) {
@@ -161,20 +118,8 @@ static u32 CalcDelta(Operator *op, u16 notebend) {
 	note = notebend >> 7;
 	if (note > 510) note = 510;
 	notebend &= 127;
-	IEXT = 0;
-	ICOEF = notebend << 1;
-	t = gDeltaTable[note];
-	I1U = ((u8 *)&t)[1];
-	I1M = ((u8 *)&t)[2];
-	I1L = ((u8 *)&t)[3];
-	t = gDeltaTable[note + 1];
-	I2U = ((u8 *)&t)[1];
-	I2M = ((u8 *)&t)[2];
-	I2L = ((u8 *)&t)[3];
-	((u8 *)&t)[1] = I1U;
-	((u8 *)&t)[2] = I1M;
-	((u8 *)&t)[3] = I1L;
-	((u8 *)&t)[0] = 0;
+	int icoef = notebend << 1;
+	t = (0x100 - icoef) * gDeltaTable[note] + icoef * gDeltaTable[note + 1] >> 8;
 	return (t >> 1) * (u32)op->mul >> 8;
 }
 
@@ -184,9 +129,7 @@ static u16 CalcFVol(Channel *ch, Operator *op, u8 con) {
 	return fvol;
 }
 
-#define interp8(m)	(I1L = param[0].m, I2L = param[1].m, I1L)
-#define interp16(m)	(I1M = param[0].m >> 8, I1L = param[0].m,\
-		I2M = param[1].m >> 8, I2L = param[1].m, I1M << 8 | I1L)
+#define interp(m)	((0x100 - t1) * param[0].m + t1 * param[1].m >> 8)
 
 static void ChannelOn(Channel *ch) {
 	Tone *tone;
@@ -226,46 +169,37 @@ static void ChannelOn(Channel *ch) {
 	t0 = 0x100 - t1;
 	ch->base = flags & MASK_SS ? note + 60 << 7 : note << 8;
 	op = ch->op;
-	setch(adr);
-	IEXT = 0;
 	for (i = 0; i < opN; i++) {
 		u32 pgprm;
-		I1M = 0;
-		I1U = 0;
-		I2M = 0;
-		I2U = 0;
-		ICOEF = t1; // CalcDelta() changes ICOEF, so set here
-		w8(adr + AT1, interp8(at1));
-		w8(adr + AT2, interp8(at2));
-		w8(adr + DE1, interp8(dt1));
-		w8(adr + DE2, interp8(dt2));
-		w8(adr + SUS, interp8(s));
-		w8(adr + RE1, interp8(rt1));
-		w8(adr + RE2, interp8(rt2));
-		w8(adr + HLD, interp8(ht));
-		w8(adr + AL, interp8(al));
-		w8(adr + TL, interp8(tl));
-		w8(adr + DL, interp8(dl));
-		w8(adr + SL, interp8(sl));
-		w8(adr + _B, 0);
-		w8(adr + RL, interp8(rl));
-		w8(adr + _9, 0);
-		w8(adr + _8, 0xff);
-		w8(adr + COUNT, interp8(ph));
-		op->vs = interp8(vs);
-		IEXT = 1;
-		op->det = interp8(det);
-		IEXT = 0;
+		FM(adr + AT1) = interp(at1);
+		FM(adr + AT2) = interp(at2);
+		FM(adr + DE1) = interp(dt1);
+		FM(adr + DE2) = interp(dt2);
+		FM(adr + SUS) = interp(s);
+		FM(adr + RE1) = interp(rt1);
+		FM(adr + RE2) = interp(rt2);
+		FM(adr + HLD) = interp(ht);
+		FM(adr + AL) = interp(al);
+		FM(adr + TL) = interp(tl);
+		FM(adr + DL) = interp(dl);
+		FM(adr + SL) = interp(sl);
+		FM(adr + _B) = 0;
+		FM(adr + RL) = interp(rl);
+		FM(adr + _9) = 0;
+		FM(adr + _8) = 0xff;
+		FM(adr + COUNT) = interp(ph);
+		op->vs = interp(vs);
+		op->det = interp(det);
 		pgprm = con & 1;
 		if (pgprm) pgprm |= flags & (MASK_FZ | MASK_NZ);
 		pgprm = pgprm << 8 | param->mon;
-		pgprm = pgprm << 16 | interp16(ml);
-		w32(adr + PGPRM, pgprm);
-		w16(adr + FVOL, CalcFVol(ch, op, con));
-		op->mul = interp16(mul);
+		pgprm = pgprm << 16 | interp(ml) & 0xffff;
+		FM(adr + PGPRM) = pgprm;
+		FM(adr + FVOL) = CalcFVol(ch, op, con);
+		op->mul = interp(mul);
 		// after setting det and mul
-		w24(adr + DELTA, CalcDelta(op, ch->base + bend));
-		w8(adr + PHASE, 8);
+		FM(adr + DELTA) = CalcDelta(op, ch->base + bend);
+		FM(adr + PHASE) = 8;
 		adr += 0x20;
 		op++;
 		con >>= 1;
@@ -351,9 +285,8 @@ void SndVolex(u8 id_low, u8 volex, u8 pan) {
 			u16 adr = p->adr;
 			p->volex = volex;
 			p->pan = pan;
-			setch(adr);
 			do {
-				w16(adr + FVOL, CalcFVol(p, op++, con));
+				FM(adr + FVOL) = CalcFVol(p, op++, con);
 				adr += 0x20;
 				con >>= 1;
 			} while (--opN);
@@ -369,9 +302,8 @@ void SndBend(u8 id_low, s16 bend) {
 			Operator *op = p->op;
 			u16 adr = p->adr;
 			u8 opN = p->on;
-			setch(adr);
 			do {
-				w24(adr + DELTA, CalcDelta(op, p->base + bend));
+				FM(adr + DELTA) = CalcDelta(op, p->base + bend);
 				op++;
 				adr += 0x20;
 			} while (--opN);

@@ -1,7 +1,8 @@
 #include <stdio.h>
 
-int main(void) {
-	FILE *fi = fopen("cnv/tone1.bin", "rb");
+int main(int argc, char *argv[]) {
+	if (argc != 2) return 1;
+	FILE *fi = fopen(argv[1], "rb");
 	if (!fi) return 1;
 	printf("unsigned char gToneSet[] = {\n");
 	int i, c;

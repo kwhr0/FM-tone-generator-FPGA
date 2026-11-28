@@ -1,43 +1,25 @@
-.SUFFIXES: .asm
+CCKPDIR = $(HOME)/cckp
+CC = $(HOME)/Library/Developer/Xcode/DerivedData/cckp-*/Build/Products/Release/cckp
+CFLAGS = -D__KLIBC__ -s 50000 -I$(CCKPDIR)/klibc/usr/include -I$(CCKPDIR)/klibc/usr/include/bits32
+LDFLAGS = -L$(CCKPDIR) -lklibc
 
-MPU = 6800
-AS = as$(MPU)
-CC = chibicc
-LD = ld$(MPU)
-ASFLAGS = 
-CFLAGS = -DINT2 -O -S
-LDFLAGS = -b -C0x100 -m a.map
-LIBS = /opt/chibicc/lib/clibs.a /opt/chibicc/lib/libc.a
+SRCS = main.c base.c file.c midi.c snd.c delta.c tone.c
 
-OBJS = crt0-chibi.o main.o base.o file.o midi.o snd.o delta.o tone.o
+all: mkmem $(SRCS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(SRCS)
+	./mkmem .
 
-all: a.bin
-
-a.bin: ram $(OBJS)
-	$(LD) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
-	f9dasm -$(MPU) a.bin > a.lst
-	./ram $@
-	./mkadr.pl nm6800 > a.adr
-
-ram: ram.c
+mkmem: mkmem.c
 	cc $< -o $@
 
-tone.c: cnvtone.c
-	cc cnvtone.c -o cnvtone
-	./cnvtone > $@
-
 delta.c: mkdelta.c
-	cc $< -o mkdelta
+	cc mkdelta.c -o mkdelta
 	./mkdelta > $@
 
-.asm.o:
-	$(AS) $(ASFLAGS) -l$(<:.asm=.lst) -o $@ $(<:.c=.s)
-
-.c.o:
-	$(CC) $(CFLAGS) $<
-	$(AS) $(ASFLAGS) -l$(<:.c=.lst) -o $@ $(<:.c=.s)
+tone.c: cnv/tone1.bin cnvtone.c
+	cc cnvtone.c -o cnvtone
+	./cnvtone $< > $@
 
 clean:
-	rm -f *.{lst,o,s} a.{adr,bin,map,out}
-	rm -f mkdelta delta.c cnvtone tone.c ram
-
+	rm -f *.{bin,lst,mem,o} a.{adr,map,srec}
+	rm -f mkdelta mkmem cnvtone delta.c tone.c

@@ -15,8 +15,8 @@ output run;
 localparam VLOG = TEST ? 2 : 6; // 4 / 64 voices
 localparam SIN = 1;
 localparam MODULATE = 1;
-localparam ATT = 0;
-localparam ATT_NZ = 1;
+localparam ATT = TEST ? 0 : 4;
+localparam ATT_NZ = 0;
 
 integer i;
 

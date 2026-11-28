@@ -1,12 +1,12 @@
 //Copyright (C)2014-2026 Gowin Semiconductor Corporation.
 //All rights reserved.
 //File Title: IP file
-//Tool Version: V1.9.12.02_SP1
+//Tool Version: V1.9.12.04-1
 //IP Version: 1.0
 //Part Number: GW5AT-LV60PG484AC1/I0
 //Device: GW5AT-60
 //Device Version: B
-//Created Time: Mon Jul 13 15:43:17 2026
+//Created Time: Wed Nov 25 11:47:04 2026
 
 module pll_MOD (lock, clkout0, clkout1, mdrdo, clkin, reset, mdclk, mdopc, mdainc, mdwdi);
 
@@ -64,7 +64,7 @@ PLLA PLLA_inst (
 defparam PLLA_inst.FCLKIN = "50";
 defparam PLLA_inst.IDIV_SEL = 1;
 defparam PLLA_inst.FBDIV_SEL = 1;
-defparam PLLA_inst.ODIV0_SEL = 30;
+defparam PLLA_inst.ODIV0_SEL = 24;
 defparam PLLA_inst.ODIV1_SEL = 10;
 defparam PLLA_inst.ODIV2_SEL = 8;
 defparam PLLA_inst.ODIV3_SEL = 8;

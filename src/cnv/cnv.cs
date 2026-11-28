@@ -48,6 +48,9 @@ class Op : Base {
 			putl(Dl);
 			putl(Sl);
 			putl(Rl);
+			put1(0);
+			put1(0);
+			put1(0);
 		}
 		public int Con { get; set; }
 		public double Mul { get; set; }
@@ -228,17 +231,17 @@ class Tone : Base {
 		put1(fz << 1 | nz << 2 | perc << 3 | ss << 4);
 		put1(con);
 		put1(op.Length);
+		put1(sc != null ? sc.Length : 0);
 		lfo.Dump();
 		int n = 0;
 		if (sc != null) {
-			put1(sc.Length);
 			foreach (int t in sc) put1(t);
 			n += sc.Length;
 		}
-		else put1(0);
 		for (int i = 0; i < 4 - n; i++) put1(0);
 		n = op.Select(p => p.param.Count).Max();
 		foreach (Op p in op) p.Dump(n > 0 ? n : 1);
+		while ((Binary.to.Count & 3) != 0) put1(0); // align
 	}
 	int con, perc, ss, fz, nz;
 	Op[] op;

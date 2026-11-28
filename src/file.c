@@ -15,10 +15,10 @@ static File sFile;
 static u32 sCardAdr;
 
 u8 IOCard(u8 data) {
-	SPI = data;
+	SPI_OUT = data;
 	while (spi_busy())
 		;
-	return SPI;
+	return SPI_IN;
 }
 
 void IOCardSkip(u16 count) {
@@ -27,14 +27,13 @@ void IOCardSkip(u16 count) {
 
 static u8 CardCommand(u8 cmd, u32 param) {
 	u8 resp;
-	u8 *p = (u8 *)&param;
 	while (IOCard(0xff) != 0xff) 
 		;
 	IOCard(cmd | 0x40);
-	IOCard(*p++); // big endian
-	IOCard(*p++);
-	IOCard(*p++);
-	IOCard(*p);
+	IOCard(param >> 24);
+	IOCard(param >> 16);
+	IOCard(param >> 8);
+	IOCard(param);
 	IOCard(0x95); // CRC is only valid when CMD0
 	while ((resp = IOCard(0xff)) == 0xff) 
 		;
@@ -83,17 +82,14 @@ static u8 CardRead(void) {
 
 static u16 CardRead2(void) {
 	u16 r = CardRead();
-	return r | (u16)CardRead() << 8;
+	return r | CardRead() << 8;
 }
 
 static u32 CardRead4(void) {
-	u32 r;
-	u8 *p = (u8 *)&r + 3;
-	*p = CardRead();
-	*--p = CardRead();
-	*--p = CardRead();
-	*--p = CardRead();
-	return r;
+	u32 r = CardRead();
+	r |= CardRead() << 8;
+	r |= CardRead() << 16;
+	return r | CardRead() << 24;
 }
 
 void FileInit(void) {

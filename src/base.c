@@ -9,14 +9,19 @@ u8 keydown(void) {
 	return 0;
 }
 
-void putchar(char c) {
+void putchar(int c) {
+	if (c == '\n') {
+		while (!tx_rdy())
+			;
+		UART_TX = '\r';
+	}
 	while (!tx_rdy())
 		;
 	UART_TX = c;
 }
 
 void printf(const char *format, ...) {
-	u16 *ap = (u16 *)&format;
+	uint *ap = (uint *)&format;
 	u8 *p = (u8 *)format;
 #ifdef __CHIBICC__
 	ap += 2;
@@ -27,9 +32,9 @@ void printf(const char *format, ...) {
 #define next_ap	(++ap)
 #endif
 	while (*p) {
-		u8 c[7];
+		u8 c[12]; // for 32bit
 		u8 a, b, f, i, l, n, r, t, u;
-		u16 v;
+		uint v;
 		u8 *q;
 		switch (t = *p++) {
 		case '%':
@@ -60,7 +65,7 @@ void printf(const char *format, ...) {
 				if (f = !u && (s16)v < 0) v = -v;
 				c[i = sizeof(c) - 1] = 0;
 				do {
-					u16 d = v / r, t1 = v - d * r + '0';
+					uint d = v / r, t1 = v - d * r + '0';
 					c[--i] = t1 > '9' ? t1 + a : t1;
 					v = d;
 				} while (v);
@@ -74,7 +79,6 @@ void printf(const char *format, ...) {
 			if (l) while (n--) putchar(' ');
 			break;
 		default:
-			if (t == '\n') putchar('\r'); // for terminal
 			putchar(t);
 			break;
 		}
@@ -82,8 +86,12 @@ void printf(const char *format, ...) {
 #undef next_ap
 }
 
+u8 interruptCount;
+void interrupt1(void) {
+	interruptCount++;
+}
+
 u8 waitVSync(u8 frames) {
-	extern u8 interruptCount;
 	static u8 frameCount;
 	u8 dif = (u8)interruptCount - frameCount;
 	u8 r = 1, f, t = frameCount + frames;
