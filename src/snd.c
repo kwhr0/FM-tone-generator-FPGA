@@ -4,7 +4,7 @@
 #define STEREO		0
 #define OP_N		8
 
-#if	TEST
+#if TEST
 #define CADR		4
 #define CH_N		4
 #else
@@ -149,7 +149,6 @@ static void ChannelOn(Channel *ch) {
 	paramsize = tone->sn ? tone->sn : 1;
 	flags = tone->flags;
 	if (opN > OP_N) opN = OP_N;
-	ch->perc = flags & MASK_PERC;
 	ch->on = opN;
 	t1 = 0;
 	sc = tone->sc;
@@ -215,17 +214,16 @@ static void ChannelOn(Channel *ch) {
 void SndKeyOn(u8 prog, u8 note, u8 velo, u8 volex, u8 pan, s16 bend, u16 id) {
 	Channel *t0, *t1, *t2;
 	u32 pr;
+	u16 *toneset = (u16 *)&gToneSet[4];
 	if ((id & 0xff) == 9) {
-		u16 *toneset = (u16 *)&gToneSet[4];
 		const u8 DMIN = 35, DMAX = 81; // hard coded
 		if (note < DMIN || note > DMAX) return;
-		toneset += toneset[1] >> 1;
-		u32 *tp = &((u32 *)toneset)[note - DMIN];
-		u8 *p = (u8 *)tp;
-		if (!*tp) return;
-		prog = *p++ & 0xff;
-		note = *p++ & 0x7f;
-		pan = *p & 0x7f;
+		u32 *drumset = (u32 *)(toneset + (toneset[1] >> 1));
+		u32 d = drumset[note - DMIN];
+		if (!d) return;
+		prog = d & 0xff;
+		note = d >> 8 & 0x7f;
+		pan = d >> 16 & 0x7f;
 	}
 	for (t0 = sActiveCh, t1 = (Channel *)&sActiveCh; t0 && t0->id != id; t1 = t0, t0 = t0->next) 
 		;
@@ -258,7 +256,10 @@ void SndKeyOn(u8 prog, u8 note, u8 velo, u8 volex, u8 pan, s16 bend, u16 id) {
 	t0->note = note;
 	t0->prog = prog;
 	t0->wait = 2;
-	t0->perc = 0; // in case SndKeyOff when releasing
+	toneset += *toneset >> 1;
+	Tone *tone = (Tone *)((u8 *)toneset + toneset[prog]);
+	// set here to be not cleared by SndKeyOff() if MASK_PERC
+	t0->perc = tone->flags & MASK_PERC;
 	ChannelForce(t0);
 }
 
@@ -344,6 +345,7 @@ u8 SndUpdate(void) {
 	return r;
 }
 
+#if TEST
 void SndTest(void) {
 	Channel *p;
 	stop();
@@ -356,3 +358,4 @@ void SndTest(void) {
 	while (1)
 		;
 }
+#endif
